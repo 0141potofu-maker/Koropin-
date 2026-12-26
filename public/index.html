@@ -11,7 +11,7 @@ canvas{width:min(100%,72vh);touch-action:none;display:block;margin:auto}[hidden]
 <div id="join"><h1>コロピン</h1><input id="name" placeholder="名前" maxlength="8"><input id="code" placeholder="合言葉" maxlength="12"><br>
 <select id="type"><option value="white">白：行動4（同じ出目で5）</option><option value="red">赤：行動が増える</option><option value="yellow">黄：落とした相手は−2</option><option value="blue">青：行動を持ち越す</option><option value="green">緑：一度だけ復活</option><option value="small">小：出目が上の相手の行動−2（軽い）</option><option value="wood">小さい木：毎ターン効果を選ぶ</option><option value="black">黒クリア：当たった相手の出目−1</option><option value="plain">黒：スキルなし</option><option value="gold">金：残機1で超重い</option><option value="fancy">オシャレ：落とされると−2</option><option value="d20">20面：振り直し可</option></select><br><button id="go">部屋に入る</button></div>
 <div id="game" hidden><div id="info"></div>
-<div id="lobby"><select id="table"><option value="square">四角いテーブル</option><option value="circle">丸いテーブル</option><option value="long">細長いテーブル</option></select><button id="start">ゲーム開始</button></div>
+<div id="lobby"><select id="table"><option value="square">四角いテーブル</option><option value="circle">丸いテーブル</option><option value="long">細長いテーブル</option></select><label><input type="checkbox" id="walls">壁あり</label><button id="start">ゲーム開始</button></div>
 <canvas id="cv" width="1000" height="1000"></canvas>
 <div id="ctl"><div id="pad"><div id="dot"></div></div><div>赤い点が打つ場所<br><small>上:転がる 下:滑る 左右:スピン<br>台の上を引っ張って離す</small><br><button id="carry">1回持ち越す</button><button id="wa">全員−1</button><button id="wp">自分+1</button><button id="re">振り直し</button></div></div></div>
 <div id="log"></div>
@@ -21,10 +21,10 @@ const A=[-1,-1],B=[1,-1],C=[-1,0],D=[1,0],E=[-1,1],F=[1,1],O=[0,0],PIPS=[[],[O],
 let S,hx=0,hy=0,drag,skew=0,logs=[];
 const log=m=>{logs=[m,...logs].slice(0,3);$('log').textContent='';logs.forEach(t=>{const d=document.createElement('div');d.textContent=t;$('log').append(d)})};
 $('go').onclick=()=>so.emit('join',{name:$('name').value,code:$('code').value,type:$('type').value});
-$('table').onchange=e=>so.emit('table',e.target.value);$('start').onclick=()=>so.emit('start');$('carry').onclick=()=>so.emit('carry');$('wa').onclick=()=>so.emit('wood','all');$('wp').onclick=()=>so.emit('wood','plus');$('re').onclick=()=>confirm('振り直す？（このターンは動けません）')&&so.emit('reroll');
+$('table').onchange=e=>so.emit('table',e.target.value);$('walls').onchange=e=>so.emit('walls',e.target.checked);$('start').onclick=()=>so.emit('start');$('carry').onclick=()=>so.emit('carry');$('wa').onclick=()=>so.emit('wood','all');$('wp').onclick=()=>so.emit('wood','plus');$('re').onclick=()=>confirm('振り直す？（このターンは動けません）')&&so.emit('reroll');
 so.on('msg',log);so.on('disconnect',()=>log('接続が切れたよ。ページを読み直してね'));
 so.on('state',s=>{S=s;skew=s.now-Date.now();$('join').hidden=true;$('game').hidden=false;$('lobby').hidden=s.phase==='play';$('table').value=s.table;
- $('table').disabled=$('start').disabled=s.host!==so.id;const my=s.turn===so.id&&s.phase==='play',me=s.players.find(p=>p.id===so.id);
+ $('walls').checked=s.walls;$('walls').disabled=$('table').disabled=$('start').disabled=s.host!==so.id;const my=s.turn===so.id&&s.phase==='play',me=s.players.find(p=>p.id===so.id);
  $('ctl').hidden=s.phase!=='play';$('carry').hidden=!(my&&me.type==='blue'&&s.carried<3&&!s.moving);const first=my&&!s.used&&!s.moving;$('wa').hidden=$('wp').hidden=!(first&&me.type==='wood'&&!me.wood);$('re').hidden=!(first&&me.type==='d20')});
 const my=()=>S&&S.phase==='play'&&S.turn===so.id&&!S.moving;
 const pos=(e,el)=>{const b=el.getBoundingClientRect();return[(e.clientX-b.left)/b.width,(e.clientY-b.top)/b.height]};
@@ -35,7 +35,7 @@ cv.onpointermove=e=>{if(drag)drag.b=pos(e,cv)};cv.onpointercancel=()=>drag=null;
 const shot=()=>{const dx=(drag.a[0]-drag.b[0])*800,dy=(drag.a[1]-drag.b[1])*800;return{dx,dy,pow:Math.min(1,Math.hypot(dx,dy)/290),hx,hy}};
 cv.onpointerup=()=>{if(drag&&my()){const d=shot();if(d.pow>.05)so.emit('flick',d)}drag=null};
 function draw(){requestAnimationFrame(draw);if(!S)return;g.clearRect(0,0,1000,1000);g.fillStyle='#d9a866';g.beginPath();
- if(S.table==='circle')g.arc(500,500,485,0,7);else if(S.table==='long')g.rect(200,10,600,980);else g.rect(45,45,910,910);g.fill();
+ if(S.table==='circle')g.arc(500,500,485,0,7);else if(S.table==='long')g.rect(200,10,600,980);else g.rect(45,45,910,910);g.fill();g.fillStyle='#6b4423';g.strokeStyle='#3d2614';g.lineWidth=4;for(const w of S.obs){g.fillRect(w.x,w.y,w.w,w.h);g.strokeRect(w.x,w.y,w.w,w.h)}
  g.textAlign='center';g.textBaseline='middle';
  for(const p of S.players){if(p.x==null||p.lives<=0)continue;g.fillStyle=COL[p.type];g.strokeStyle=p.id===S.turn?'#fff':'#333';g.lineWidth=p.id===S.turn?6:2;
   g.save();g.translate(p.x,p.y);g.rotate(p.a||0);g.scale(p.r/26,p.r/26);g.beginPath();g.roundRect?g.roundRect(-25,-25,50,50,11):g.rect(-25,-25,50,50);g.fill();g.stroke();
@@ -53,4 +53,38 @@ draw();
 ['gesturestart','gesturechange','dblclick'].forEach(n=>document.addEventListener(n,e=>e.preventDefault(),{passive:false}));
 document.addEventListener('touchmove',e=>{if(e.touches.length>1)e.preventDefault()},{passive:false});
 let last=0;document.addEventListener('touchend',e=>{const n=Date.now();if(n-last<350&&!/INPUT|SELECT/.test(e.target.tagName)){e.preventDefault();e.target.click()}last=n},{passive:false});
-</script></body></html>
+</script><button id="snd">🔊 音あり</button>
+<script>
+// 演出と効果音
+let ac,mute=false,fx=[],touch=new Set(),was=false;
+document.addEventListener('pointerdown',()=>{ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume()});
+$('snd').onclick=()=>{mute=!mute;$('snd').textContent=mute?'🔇 音なし':'🔊 音あり'};
+function tone(f,to,dur,type='sine',vol=.2,at=0){if(!ac||mute)return;const t=ac.currentTime+at,o=ac.createOscillator(),v=ac.createGain();o.type=type;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(to,t+dur);v.gain.setValueAtTime(vol,t);v.gain.exponentialRampToValueAtTime(.001,t+dur);o.connect(v).connect(ac.destination);o.start(t);o.stop(t+dur)}
+const notes=(list,type)=>list.forEach((f,i)=>tone(f,f,.18,type,.18,i*.1));
+const burst=(x,y,icon,colors,up)=>{fx.push({k:'icon',x,y,icon,t:0});for(let i=0;i<28;i++){const a=Math.random()*6.28,s=2+Math.random()*6;fx.push({k:'dot',x,y,vx:Math.cos(a)*s*(up?.5:1),vy:up?-s:Math.sin(a)*s,c:colors[i%colors.length],t:0})}};
+const quake=n=>{if(!matchMedia('(prefers-reduced-motion:reduce)').matches)cv.animate([{transform:'translate(0)'},{transform:`translate(${n}px,${-n}px)`},{transform:`translate(${-n}px,${n}px)`},{transform:'translate(0)'}],{duration:220})};
+const EV={'🔥':[['#ff4d1a','#ffb020'],()=>tone(200,900,.5,'sawtooth'),1],'💧':[['#3b82f6','#a5d8ff'],()=>notes([500,700,900]),1],
+'⚡':[['#ffe34d','#fff'],()=>{tone(1400,60,.5,'sawtooth',.3);quake(12)}],'🌿':[['#30a46c','#9be39b'],()=>notes([392,523,659,784],'triangle'),1],
+'💥':[['#fff','#ff8a3d'],()=>{tone(300,40,.5,'square',.25);quake(9)}],'🎲':[['#fff'],()=>notes([660,880],'square')],
+'🐜':[['#a78bfa'],()=>tone(900,200,.4)],'🎰':[['#0e9aa7','#fff'],()=>notes([400,500,600,700,800,1000],'square')],
+'✨':[['#ff7ab8','#fff3a0'],()=>notes([784,988,1175,1568],'triangle'),1],'🏆':[['#ffcb3d','#ff4d1a','#3b82f6','#30a46c'],()=>notes([523,659,784,1047,784,1047],'triangle'),1]};
+so.on('msg',m=>{const k=Object.keys(EV).find(k=>m.startsWith(k));if(!k||!S)return;const[c,play,up]=EV[k];play();
+ let p,best=-1;for(const o of S.players){const i=m.lastIndexOf(o.name);if(i>best){best=i;p=o}}
+ const x=p&&p.x!=null?p.x:500,y=p&&p.x!=null?p.y:500;burst(x,y,k,c,up);
+ if(k==='⚡')fx.push({k:'bolt',x,y,t:0});if(k==='🌿')fx.push({k:'vine',x,y,t:0})});
+so.on('state',s=>{if(s.moving&&!was)tone(500,120,.12,'triangle',.3);was=s.moving;
+ const now=new Set(),d=s.players.filter(p=>p.x!=null&&p.lives>0);
+ if(s.moving)for(const a of d)s.obs.forEach((w,n)=>{const cx=Math.max(w.x,Math.min(w.x+w.w,a.x)),cy=Math.max(w.y,Math.min(w.y+w.h,a.y));if(Math.hypot(a.x-cx,a.y-cy)<a.r+8){const id=a.id+'w'+n;now.add(id);if(!touch.has(id))tone(400,150,.1,'square',.2)}});
+ d.forEach((a,i)=>d.slice(i+1).forEach(b=>{if(Math.hypot(a.x-b.x,a.y-b.y)<a.r+b.r+6){const id=a.id+b.id;now.add(id);
+  if(s.moving&&!touch.has(id)){const gold=a.type==='gold'||b.type==='gold';tone(gold?220:1800,gold?60:700,gold?.3:.07,'square',.25);if(gold)quake(10);burst((a.x+b.x)/2,(a.y+b.y)/2,'',['#fff'])}}}));touch=now});
+['carry','wa','wp'].forEach(i=>$(i).addEventListener('click',()=>notes([600,800])));
+function anim(){requestAnimationFrame(anim);fx=fx.filter(f=>++f.t<55);
+ for(const f of fx){g.save();g.globalAlpha=1-f.t/55;
+  if(f.k==='dot'){f.x+=f.vx;f.y+=f.vy;f.vx*=.93;f.vy*=.93;g.fillStyle=f.c;g.beginPath();g.arc(f.x,f.y,7*(1-f.t/55)+2,0,7);g.fill()}
+  else if(f.k==='icon'){g.font='70px sans-serif';g.textAlign='center';g.fillText(f.icon,f.x,f.y-30-f.t)}
+  else{const bolt=f.k==='bolt';g.strokeStyle=bolt?'#fff04d':'#2f9e44';g.lineWidth=bolt?12:9;g.beginPath();g.moveTo(f.x,bolt?0:f.y+120);
+   for(let i=1;i<=8;i++){const end=bolt?f.y*i/8:f.y+120-Math.min(1,f.t/20)*i*15;g.lineTo(f.x+(i===8?0:(i%2?28:-28)),end)}g.stroke()}
+  g.restore()}}
+anim();
+</script>
+</body></html>
