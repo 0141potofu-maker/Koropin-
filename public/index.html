@@ -3,7 +3,7 @@
 *{box-sizing:border-box;touch-action:manipulation;-webkit-user-select:none;user-select:none}input{-webkit-user-select:text;user-select:text}
 body{margin:0;background:#173b36;color:#fff8e8;font:16px "Hiragino Maru Gothic ProN",sans-serif;text-align:center;padding:8px}
 input,select,button{font:inherit;padding:10px;margin:4px;border-radius:8px;border:0}button{background:#ffcb3d;color:#222;font-weight:bold}
-canvas{width:min(100%,62vh);touch-action:none;display:block;margin:auto}[hidden]{display:none!important}
+canvas{width:min(100%,72vh);touch-action:none;display:block;margin:auto}[hidden]{display:none!important}
 #pad{width:110px;height:110px;background:#fff;border-radius:18px;position:relative;touch-action:none;flex:none}
 #dot{position:absolute;width:18px;height:18px;border-radius:50%;background:#d33;transform:translate(-50%,-50%);left:50%;top:50%;pointer-events:none}
 #ctl{display:flex;gap:12px;justify-content:center;align-items:center}#log{font-size:14px;min-height:4.5em}
@@ -12,11 +12,12 @@ canvas{width:min(100%,62vh);touch-action:none;display:block;margin:auto}[hidden]
 <select id="type"><option value="white">白：行動4（同じ出目で5）</option><option value="red">赤：行動が増える</option><option value="yellow">黄：落とした相手は−2</option><option value="blue">青：行動を持ち越す</option><option value="green">緑：一度だけ復活</option></select><br><button id="go">部屋に入る</button></div>
 <div id="game" hidden><div id="info"></div>
 <div id="lobby"><select id="table"><option value="square">四角いテーブル</option><option value="circle">丸いテーブル</option><option value="long">細長いテーブル</option></select><button id="start">ゲーム開始</button></div>
-<canvas id="cv" width="600" height="600"></canvas>
+<canvas id="cv" width="800" height="800"></canvas>
 <div id="ctl"><div id="pad"><div id="dot"></div></div><div>赤い点が打つ場所<br><small>上:転がる 下:滑る 左右:スピン<br>台の上を引っ張って離す</small><br><button id="carry">1回持ち越す</button></div></div></div>
 <div id="log"></div>
 <script src="/socket.io/socket.io.js"></script><script>
 const $=i=>document.getElementById(i),so=io(),cv=$('cv'),g=cv.getContext('2d'),COL={white:'#f4f4f4',red:'#e5484d',yellow:'#f5c518',blue:'#3b82f6',green:'#30a46c'};
+const A=[-1,-1],B=[1,-1],C=[-1,0],D=[1,0],E=[-1,1],F=[1,1],O=[0,0],PIPS=[[],[O],[B,E],[B,O,E],[A,B,E,F],[A,B,O,E,F],[A,B,C,D,E,F]];
 let S,hx=0,hy=0,drag,skew=0,logs=[];
 const log=m=>{logs=[m,...logs].slice(0,3);$('log').textContent='';logs.forEach(t=>{const d=document.createElement('div');d.textContent=t;$('log').append(d)})};
 $('go').onclick=()=>so.emit('join',{name:$('name').value,code:$('code').value,type:$('type').value});
@@ -31,14 +32,16 @@ function aim(e){const[x,y]=pos(e,$('pad')),c=v=>Math.max(-1,Math.min(1,v*2-1));h
 $('pad').onpointerdown=e=>{$('pad').setPointerCapture(e.pointerId);aim(e)};$('pad').onpointermove=e=>e.buttons&&aim(e);
 cv.onpointerdown=e=>{if(!my())return;cv.setPointerCapture(e.pointerId);const p=pos(e,cv);drag={a:p,b:p}};
 cv.onpointermove=e=>{if(drag)drag.b=pos(e,cv)};cv.onpointercancel=()=>drag=null;
-const shot=()=>{const dx=(drag.a[0]-drag.b[0])*600,dy=(drag.a[1]-drag.b[1])*600;return{dx,dy,pow:Math.min(1,Math.hypot(dx,dy)/220),hx,hy}};
+const shot=()=>{const dx=(drag.a[0]-drag.b[0])*800,dy=(drag.a[1]-drag.b[1])*800;return{dx,dy,pow:Math.min(1,Math.hypot(dx,dy)/290),hx,hy}};
 cv.onpointerup=()=>{if(drag&&my()){const d=shot();if(d.pow>.05)so.emit('flick',d)}drag=null};
-function draw(){requestAnimationFrame(draw);if(!S)return;g.clearRect(0,0,600,600);g.fillStyle='#d9a866';g.beginPath();
- if(S.table==='circle')g.arc(300,300,270,0,7);else if(S.table==='long')g.rect(140,15,320,570);else g.rect(60,60,480,480);g.fill();
+function draw(){requestAnimationFrame(draw);if(!S)return;g.clearRect(0,0,800,800);g.fillStyle='#d9a866';g.beginPath();
+ if(S.table==='circle')g.arc(400,400,375,0,7);else if(S.table==='long')g.rect(165,10,470,780);else g.rect(55,55,690,690);g.fill();
  g.textAlign='center';g.textBaseline='middle';
  for(const p of S.players){if(p.x==null||p.lives<=0)continue;g.fillStyle=COL[p.type];g.strokeStyle=p.id===S.turn?'#fff':'#333';g.lineWidth=p.id===S.turn?6:2;
-  g.beginPath();g.roundRect?g.roundRect(p.x-24,p.y-24,48,48,10):g.rect(p.x-24,p.y-24,48,48);g.fill();g.stroke();
-  g.fillStyle='#111';g.font='bold 28px sans-serif';g.fillText(p.face,p.x,p.y);g.font='bold 18px sans-serif';g.fillText(p.name,p.x,p.y-38)}
+  g.save();g.translate(p.x,p.y);g.rotate(p.a||0);g.beginPath();g.roundRect?g.roundRect(-25,-25,50,50,11):g.rect(-25,-25,50,50);g.fill();g.stroke();
+  const f=p.rolling?1+Math.floor(Date.now()/70)%6:p.face;g.fillStyle=p.type==='white'||p.type==='yellow'?'#222':'#fff';
+  for(const[x,y]of PIPS[f]){g.beginPath();g.arc(x*13,y*13,f===1?8:5,0,7);if(f===1&&p.type==='white')g.fillStyle='#d33';g.fill()}
+  g.restore();g.fillStyle='#111';g.font='bold 22px sans-serif';g.fillText(p.name,p.x,p.y-38)}
  const me=S.players.find(p=>p.id===so.id);
  if(drag&&my()){const d=shot(),l=Math.hypot(d.dx,d.dy)||1,n=40+d.pow*140;g.strokeStyle='#d33';g.lineWidth=4+d.pow*6;g.beginPath();g.moveTo(me.x,me.y);g.lineTo(me.x+d.dx/l*n,me.y+d.dy/l*n);g.stroke()}
  const t=S.players.find(p=>p.id===S.turn),sec=Math.max(0,Math.ceil((S.deadline-Date.now()-skew)/1000));
