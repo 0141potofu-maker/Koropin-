@@ -1,0 +1,53 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><title>コロピン</title>
+<style>
+*{box-sizing:border-box;touch-action:manipulation;-webkit-user-select:none;user-select:none}input{-webkit-user-select:text;user-select:text}
+body{margin:0;background:#173b36;color:#fff8e8;font:16px "Hiragino Maru Gothic ProN",sans-serif;text-align:center;padding:8px}
+input,select,button{font:inherit;padding:10px;margin:4px;border-radius:8px;border:0}button{background:#ffcb3d;color:#222;font-weight:bold}
+canvas{width:min(100%,62vh);touch-action:none;display:block;margin:auto}[hidden]{display:none!important}
+#pad{width:110px;height:110px;background:#fff;border-radius:18px;position:relative;touch-action:none;flex:none}
+#dot{position:absolute;width:18px;height:18px;border-radius:50%;background:#d33;transform:translate(-50%,-50%);left:50%;top:50%;pointer-events:none}
+#ctl{display:flex;gap:12px;justify-content:center;align-items:center}#log{font-size:14px;min-height:4.5em}
+</style></head><body>
+<div id="join"><h1>コロピン</h1><input id="name" placeholder="名前" maxlength="8"><input id="code" placeholder="合言葉" maxlength="12"><br>
+<select id="type"><option value="white">白：行動4（同じ出目で5）</option><option value="red">赤：行動が増える</option><option value="yellow">黄：落とした相手は−2</option><option value="blue">青：行動を持ち越す</option><option value="green">緑：一度だけ復活</option></select><br><button id="go">部屋に入る</button></div>
+<div id="game" hidden><div id="info"></div>
+<div id="lobby"><select id="table"><option value="square">四角いテーブル</option><option value="circle">丸いテーブル</option><option value="long">細長いテーブル</option></select><button id="start">ゲーム開始</button></div>
+<canvas id="cv" width="600" height="600"></canvas>
+<div id="ctl"><div id="pad"><div id="dot"></div></div><div>赤い点が打つ場所<br><small>上:転がる 下:滑る 左右:スピン<br>台の上を引っ張って離す</small><br><button id="carry">1回持ち越す</button></div></div></div>
+<div id="log"></div>
+<script src="/socket.io/socket.io.js"></script><script>
+const $=i=>document.getElementById(i),so=io(),cv=$('cv'),g=cv.getContext('2d'),COL={white:'#f4f4f4',red:'#e5484d',yellow:'#f5c518',blue:'#3b82f6',green:'#30a46c'};
+let S,hx=0,hy=0,drag,skew=0,logs=[];
+const log=m=>{logs=[m,...logs].slice(0,3);$('log').textContent='';logs.forEach(t=>{const d=document.createElement('div');d.textContent=t;$('log').append(d)})};
+$('go').onclick=()=>so.emit('join',{name:$('name').value,code:$('code').value,type:$('type').value});
+$('table').onchange=e=>so.emit('table',e.target.value);$('start').onclick=()=>so.emit('start');$('carry').onclick=()=>so.emit('carry');
+so.on('msg',log);so.on('disconnect',()=>log('接続が切れたよ。ページを読み直してね'));
+so.on('state',s=>{S=s;skew=s.now-Date.now();$('join').hidden=true;$('game').hidden=false;$('lobby').hidden=s.phase==='play';$('table').value=s.table;
+ $('table').disabled=$('start').disabled=s.host!==so.id;const my=s.turn===so.id&&s.phase==='play',me=s.players.find(p=>p.id===so.id);
+ $('ctl').hidden=s.phase!=='play';$('carry').hidden=!(my&&me.type==='blue'&&s.carried<3&&!s.moving)});
+const my=()=>S&&S.phase==='play'&&S.turn===so.id&&!S.moving;
+const pos=(e,el)=>{const b=el.getBoundingClientRect();return[(e.clientX-b.left)/b.width,(e.clientY-b.top)/b.height]};
+function aim(e){const[x,y]=pos(e,$('pad')),c=v=>Math.max(-1,Math.min(1,v*2-1));hx=c(x);hy=c(y);$('dot').style.left=(hx+1)*50+'%';$('dot').style.top=(hy+1)*50+'%'}
+$('pad').onpointerdown=e=>{$('pad').setPointerCapture(e.pointerId);aim(e)};$('pad').onpointermove=e=>e.buttons&&aim(e);
+cv.onpointerdown=e=>{if(!my())return;cv.setPointerCapture(e.pointerId);const p=pos(e,cv);drag={a:p,b:p}};
+cv.onpointermove=e=>{if(drag)drag.b=pos(e,cv)};cv.onpointercancel=()=>drag=null;
+const shot=()=>{const dx=(drag.a[0]-drag.b[0])*600,dy=(drag.a[1]-drag.b[1])*600;return{dx,dy,pow:Math.min(1,Math.hypot(dx,dy)/220),hx,hy}};
+cv.onpointerup=()=>{if(drag&&my()){const d=shot();if(d.pow>.05)so.emit('flick',d)}drag=null};
+function draw(){requestAnimationFrame(draw);if(!S)return;g.clearRect(0,0,600,600);g.fillStyle='#d9a866';g.beginPath();
+ if(S.table==='circle')g.arc(300,300,270,0,7);else if(S.table==='long')g.rect(140,15,320,570);else g.rect(60,60,480,480);g.fill();
+ g.textAlign='center';g.textBaseline='middle';
+ for(const p of S.players){if(p.x==null||p.lives<=0)continue;g.fillStyle=COL[p.type];g.strokeStyle=p.id===S.turn?'#fff':'#333';g.lineWidth=p.id===S.turn?6:2;
+  g.beginPath();g.roundRect?g.roundRect(p.x-24,p.y-24,48,48,10):g.rect(p.x-24,p.y-24,48,48);g.fill();g.stroke();
+  g.fillStyle='#111';g.font='bold 28px sans-serif';g.fillText(p.face,p.x,p.y);g.font='bold 18px sans-serif';g.fillText(p.name,p.x,p.y-38)}
+ const me=S.players.find(p=>p.id===so.id);
+ if(drag&&my()){const d=shot(),l=Math.hypot(d.dx,d.dy)||1,n=40+d.pow*140;g.strokeStyle='#d33';g.lineWidth=4+d.pow*6;g.beginPath();g.moveTo(me.x,me.y);g.lineTo(me.x+d.dx/l*n,me.y+d.dy/l*n);g.stroke()}
+ const t=S.players.find(p=>p.id===S.turn),sec=Math.max(0,Math.ceil((S.deadline-Date.now()-skew)/1000));
+ const head=S.phase==='play'?`${t?t.name:''}の番　あと${S.left}回　${S.moving?'':sec+'秒'}`:`合言葉「${S.code}」 ${S.players.length}/4人`;
+ const list=S.players.map(p=>`${p.name} ${'♥'.repeat(p.lives)}${p.cursed?` ${p.face}→${p.eff}`:''}`).join('　');
+ const txt=head+'\n'+list;if($('info').innerText!==txt)$('info').innerText=txt}
+draw();
+// 拡大の防止（iPhone・iPad向け）
+['gesturestart','gesturechange','dblclick'].forEach(n=>document.addEventListener(n,e=>e.preventDefault(),{passive:false}));
+document.addEventListener('touchmove',e=>{if(e.touches.length>1)e.preventDefault()},{passive:false});
+let last=0;document.addEventListener('touchend',e=>{const n=Date.now();if(n-last<350&&!/INPUT|SELECT/.test(e.target.tagName)){e.preventDefault();e.target.click()}last=n},{passive:false});
+</script></body></html>
