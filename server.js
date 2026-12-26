@@ -6,11 +6,17 @@ const roll=p=>1+Math.floor(Math.random()*(p.type==='d20'?20:6)),mult=p=>p.type==
 const onTable=(t,x,y)=>t==='circle'?Math.hypot(x-500,y-500)<=485:t==='long'?Math.abs(x-500)<=300&&Math.abs(y-500)<=490:Math.abs(x-500)<=455&&Math.abs(y-500)<=455;
 const eff=(r,p)=>Math.max(1,p.face-mult(p)*((p.cursed?2:0)+alive(r).filter(o=>o.hex===p.id).length+alive(r).filter(o=>o.wood==='all').length)+(p.wood==='plus'?1:0));
 const alive=r=>r.players.filter(p=>p.lives>0);
-const send=r=>io.to(r.code).emit('state',{code:r.code,table:r.table,phase:r.phase,host:r.host,turn:r.cur&&r.cur.id,left:r.left,moving:!!r.sim,used:r.used,deadline:r.deadline,now:Date.now(),carried:r.carried,
+const send=r=>io.to(r.code).emit('state',{code:r.code,table:r.table,walls:!!r.walls,obs:r.obs||[],phase:r.phase,host:r.host,turn:r.cur&&r.cur.id,left:r.left,moving:!!r.sim,used:r.used,deadline:r.deadline,now:Date.now(),carried:r.carried,
  players:r.players.map(p=>({id:p.id,name:p.name,type:p.type,face:p.face,eff:eff(r,p),r:SIZE[p.type]||26,wood:p.wood,cursed:p.cursed,lives:p.lives,x:p.x,y:p.y,a:p.a,rolling:!!r.sim&&p===r.cur&&r.shot.tum*r.shot.pow>.2&&Math.hypot(p.vx,p.vy)>60,revived:p.revived}))});
 const say=(r,m)=>io.to(r.code).emit('msg',m);
+function makeWalls(r){r.obs=[];if(!r.walls)return;for(let i=0;i<500&&r.obs.length<4;i++){const h=Math.random()<.5,w=h?150:36,ht=h?36:150,cx=80+Math.random()*840,cy=80+Math.random()*840;
+ const fits=[-1,1].every(a=>[-1,1].every(b=>onTable(r.table,cx+a*(w/2+55),cy+b*(ht/2+55))));
+ if(fits&&Math.hypot(cx-500,cy-500)>230&&r.obs.every(o=>Math.hypot(o.x+o.w/2-cx,o.y+o.h/2-cy)>220))r.obs.push({x:cx-w/2,y:cy-ht/2,w,h:ht})}}
+function bounce(r,o){const rad=SIZE[o.type]||R;for(const w of r.obs){const near=()=>[Math.max(w.x,Math.min(w.x+w.w,o.x)),Math.max(w.y,Math.min(w.y+w.h,o.y))];
+ let[cx,cy]=near(),d=Math.hypot(o.x-cx,o.y-cy);if(!d){o.x-=o.vx*DT;o.y-=o.vy*DT;[cx,cy]=near();d=Math.hypot(o.x-cx,o.y-cy)}
+ if(!d||d>=rad)continue;const nx=(o.x-cx)/d,ny=(o.y-cy)/d,vn=o.vx*nx+o.vy*ny;o.x=cx+nx*rad;o.y=cy+ny*rad;if(vn<0){o.vx-=1.8*vn*nx;o.vy-=1.8*vn*ny;o.w+=(o.vx*ny-o.vy*nx)*.01}}}
 function place(r,p){for(let i=0;i<200;i++){const a=Math.random()*6.28,d=30+Math.random()*90;p.x=500+Math.cos(a)*d;p.y=500+Math.sin(a)*d;p.a=Math.random()*6.28;p.w=0;if(alive(r).every(o=>o===p||o.x==null||Math.hypot(o.x-p.x,o.y-p.y)>R*2.6))return}}
-function start(r){r.phase='play';r.sim=null;r.players.forEach(p=>Object.assign(p,{lives:p.type==='gold'?1:3,face:roll(p),hex:null,wood:null,cursed:false,revived:false,carry:0,x:null}));r.players.forEach(p=>place(r,p));
+function start(r){makeWalls(r);r.phase='play';r.sim=null;r.players.forEach(p=>Object.assign(p,{lives:p.type==='gold'?1:3,face:roll(p),hex:null,wood:null,cursed:false,revived:false,carry:0,x:null}));r.players.forEach(p=>place(r,p));
  r.order=r.players.map(p=>({p,k:p.face+Math.random()/2})).sort((a,b)=>a.k-b.k).map(o=>o.p);r.idx=-1;say(r,'せーの！中央でサイコロを振った');next(r)}
 function next(r){clearTimeout(r.timer);const a=alive(r);if(a.length<=1){r.phase='end';r.cur=null;say(r,a[0]?`🏆 ${a[0].name} の勝ち！`:'引き分け');return send(r)}
  do{r.idx=(r.idx+1)%r.order.length}while(r.order[r.idx].lives<=0);
@@ -34,6 +40,7 @@ function step(r){const s=r.shot,ds=r.players.filter(o=>o.lives>0&&o.x!=null&&!o.
   const rel=(a.vx-b.vx)*nx+(a.vy-b.vy)*ny;if(rel<=0)continue;let ix=nx*rel*.95,iy=ny*rel*.95;
   const t=a===r.cur?b:b===r.cur?a:null;if(t){const c=(t===b?1:-1),g=s.hx*.6,x=ix;ix=x*Math.cos(g)-iy*Math.sin(g);iy=x*Math.sin(g)+iy*Math.cos(g);r.cur.hit=true}
   const tg=(b.vx-a.vx)*ny-(b.vy-a.vy)*nx;a.w+=tg*.02;b.w+=tg*.02;const ma=MASS[a.type]||1,mb=MASS[b.type]||1,m=2/(1/ma+1/mb);a.vx-=ix*m/ma;a.vy-=iy*m/ma;b.vx+=ix*m/mb;b.vy+=iy*m/mb;a.hit=b.hit=true}
+ for(const o of ds)bounce(r,o);
  for(const o of ds)if(!onTable(r.table,o.x,o.y))o.fell=true;
  s.ticks++;if(ds.every(o=>o.fell||Math.hypot(o.vx,o.vy)<1&&Math.abs(o.w)<1)||s.ticks>600)finish(r);else if(s.ticks%2===0)send(r)}
 function finish(r){clearInterval(r.sim);r.sim=null;const p=r.cur,s=r.shot;let self=p.fell;
@@ -52,6 +59,7 @@ io.on('connection',so=>{let r,me;
   if(t.phase==='play'||t.players.length>=4)return so.emit('msg','この部屋は満員か対戦中だよ');
   r=t;me={id:so.id,name:String(name||'').slice(0,8)||'名無し',type:TYPES.includes(type)?type:'white',lives:3,face:1};r.players.push(me);so.join(code);send(r)});
  so.on('table',t=>{if(r&&so.id===r.host&&r.phase!=='play'&&['square','circle','long'].includes(t)){r.table=t;send(r)}});
+ so.on('walls',v=>{if(r&&so.id===r.host&&r.phase!=='play'){r.walls=!!v;r.obs=[];send(r)}});
  so.on('start',()=>{if(r&&so.id===r.host&&r.phase!=='play'&&r.players.length>=2)start(r)});
  const mine=()=>r&&r.phase==='play'&&!r.sim&&r.cur===me;
  so.on('flick',d=>{if(mine()&&d&&[d.dx,d.dy,d.pow,d.hx,d.hy].every(Number.isFinite)){const c=(v,a,b)=>Math.max(a,Math.min(b,v));flick(r,d.dx,d.dy,c(d.pow,.05,1),c(d.hx,-1,1),c(d.hy,-1,1))}});
