@@ -11,20 +11,20 @@ canvas{width:min(100%,72vh);touch-action:none;display:block;margin:auto}[hidden]
 <div id="join"><h1>コロピン</h1><input id="name" placeholder="名前" maxlength="8"><input id="code" placeholder="合言葉" maxlength="12"><br>
 <select id="type"><option value="white">白：行動4（同じ出目で5）</option><option value="red">赤：行動が増える</option><option value="yellow">黄：落とした相手は−2</option><option value="blue">青：行動を持ち越す</option><option value="green">緑：一度だけ復活</option><option value="small">小：出目が上の相手の行動−2（軽い）</option><option value="wood">小さい木：毎ターン効果を選ぶ</option><option value="black">黒クリア：当たった相手の出目−1</option><option value="plain">黒：スキルなし</option><option value="gold">金：残機1で超重い</option><option value="fancy">オシャレ：落とされると−2</option><option value="d20">20面：振り直し可</option></select><br><button id="go">部屋に入る</button></div>
 <div id="game" hidden><div id="info"></div>
-<div id="lobby"><select id="table"><option value="square">四角いテーブル</option><option value="circle">丸いテーブル</option><option value="long">細長いテーブル</option></select><label><input type="checkbox" id="walls">壁あり</label><button id="start">ゲーム開始</button></div>
+<div id="lobby"><select id="table"><option value="square">四角いテーブル</option><option value="circle">丸いテーブル</option><option value="long">細長いテーブル</option></select><label><input type="checkbox" id="walls">壁あり</label><label><input type="checkbox" id="raid">レイド</label><button id="start">ゲーム開始</button></div>
 <canvas id="cv" width="1000" height="1000"></canvas>
 <div id="ctl"><div id="pad"><div id="dot"></div></div><div>赤い点が打つ場所<br><small>上:転がる 下:滑る 左右:スピン<br>台の上を引っ張って離す</small><br><button id="carry">1回持ち越す</button><button id="wa">全員−1</button><button id="wp">自分+1</button><button id="re">振り直し</button></div></div></div>
 <div id="log"></div>
 <script src="/socket.io/socket.io.js"></script><script>
-const $=i=>document.getElementById(i),so=io(),cv=$('cv'),g=cv.getContext('2d'),COL={white:'#f4f4f4',red:'#e5484d',yellow:'#f5c518',blue:'#3b82f6',green:'#30a46c',small:'#a78bfa',wood:'#a0622d',black:'#3a3a48cc',plain:'#111',gold:'#d4a017',fancy:'#ff7ab8',d20:'#0e9aa7'};
+const $=i=>document.getElementById(i),so=io(),cv=$('cv'),g=cv.getContext('2d'),COL={white:'#f4f4f4',red:'#e5484d',yellow:'#f5c518',blue:'#3b82f6',green:'#30a46c',small:'#a78bfa',wood:'#a0622d',black:'#3a3a48cc',plain:'#111',gold:'#d4a017',fancy:'#ff7ab8',d20:'#0e9aa7',boss:'#7a4a22'};
 const A=[-1,-1],B=[1,-1],C=[-1,0],D=[1,0],E=[-1,1],F=[1,1],O=[0,0],PIPS=[[],[O],[B,E],[B,O,E],[A,B,E,F],[A,B,O,E,F],[A,B,C,D,E,F]];
 let S,hx=0,hy=0,drag,skew=0,logs=[];
 const log=m=>{logs=[m,...logs].slice(0,3);$('log').textContent='';logs.forEach(t=>{const d=document.createElement('div');d.textContent=t;$('log').append(d)})};
 $('go').onclick=()=>so.emit('join',{name:$('name').value,code:$('code').value,type:$('type').value});
-$('table').onchange=e=>so.emit('table',e.target.value);$('walls').onchange=e=>so.emit('walls',e.target.checked);$('start').onclick=()=>so.emit('start');$('carry').onclick=()=>so.emit('carry');$('wa').onclick=()=>so.emit('wood','all');$('wp').onclick=()=>so.emit('wood','plus');$('re').onclick=()=>confirm('振り直す？（このターンは動けません）')&&so.emit('reroll');
+$('table').onchange=e=>so.emit('table',e.target.value);$('walls').onchange=e=>so.emit('walls',e.target.checked);$('raid').onchange=e=>so.emit('raid',e.target.checked);$('start').onclick=()=>so.emit('start');$('carry').onclick=()=>so.emit('carry');$('wa').onclick=()=>so.emit('wood','all');$('wp').onclick=()=>so.emit('wood','plus');$('re').onclick=()=>confirm('振り直す？（このターンは動けません）')&&so.emit('reroll');
 so.on('msg',log);so.on('disconnect',()=>log('接続が切れたよ。ページを読み直してね'));
 so.on('state',s=>{S=s;skew=s.now-Date.now();$('join').hidden=true;$('game').hidden=false;$('lobby').hidden=s.phase==='play';$('table').value=s.table;
- $('walls').checked=s.walls;$('walls').disabled=$('table').disabled=$('start').disabled=s.host!==so.id;const my=s.turn===so.id&&s.phase==='play',me=s.players.find(p=>p.id===so.id);
+ $('walls').checked=s.walls;$('raid').checked=s.raid;$('raid').disabled=s.host!==so.id;$('walls').disabled=$('table').disabled=$('start').disabled=s.host!==so.id;const my=s.turn===so.id&&s.phase==='play',me=s.players.find(p=>p.id===so.id);
  $('ctl').hidden=s.phase!=='play';$('carry').hidden=!(my&&me.type==='blue'&&s.carried<3&&!s.moving);const first=my&&!s.used&&!s.moving;$('wa').hidden=$('wp').hidden=!(first&&me.type==='wood'&&!me.wood);$('re').hidden=!(first&&me.type==='d20')});
 const my=()=>S&&S.phase==='play'&&S.turn===so.id&&!S.moving;
 const pos=(e,el)=>{const b=el.getBoundingClientRect();return[(e.clientX-b.left)/b.width,(e.clientY-b.top)/b.height]};
@@ -63,7 +63,7 @@ function tone(f,to,dur,type='sine',vol=.2,at=0){if(!ac||mute)return;const t=ac.c
 const notes=(list,type)=>list.forEach((f,i)=>tone(f,f,.18,type,.18,i*.1));
 const burst=(x,y,icon,colors,up)=>{fx.push({k:'icon',x,y,icon,t:0});for(let i=0;i<28;i++){const a=Math.random()*6.28,s=2+Math.random()*6;fx.push({k:'dot',x,y,vx:Math.cos(a)*s*(up?.5:1),vy:up?-s:Math.sin(a)*s,c:colors[i%colors.length],t:0})}};
 const quake=n=>{if(!matchMedia('(prefers-reduced-motion:reduce)').matches)cv.animate([{transform:'translate(0)'},{transform:`translate(${n}px,${-n}px)`},{transform:`translate(${-n}px,${n}px)`},{transform:'translate(0)'}],{duration:220})};
-const EV={'🔥':[['#ff4d1a','#ffb020'],()=>tone(200,900,.5,'sawtooth'),1],'💧':[['#3b82f6','#a5d8ff'],()=>notes([500,700,900]),1],
+const EV={'📦':[['#7a4a22','#d9a866'],()=>{tone(200,60,.3,'square',.3);tone(120,50,.2,'square',.3,.25)}],'🔥':[['#ff4d1a','#ffb020'],()=>tone(200,900,.5,'sawtooth'),1],'💧':[['#3b82f6','#a5d8ff'],()=>notes([500,700,900]),1],
 '⚡':[['#ffe34d','#fff'],()=>{tone(1400,60,.5,'sawtooth',.3);quake(12)}],'🌿':[['#30a46c','#9be39b'],()=>notes([392,523,659,784],'triangle'),1],
 '💥':[['#fff','#ff8a3d'],()=>{tone(300,40,.5,'square',.25);quake(9)}],'🎲':[['#fff'],()=>notes([660,880],'square')],
 '🐜':[['#a78bfa'],()=>tone(900,200,.4)],'🎰':[['#0e9aa7','#fff'],()=>notes([400,500,600,700,800,1000],'square')],
