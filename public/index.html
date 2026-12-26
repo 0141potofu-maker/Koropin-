@@ -9,9 +9,9 @@ canvas{width:min(100%,72vh);touch-action:none;display:block;margin:auto}[hidden]
 #ctl{display:flex;gap:12px;justify-content:center;align-items:center}#log{font-size:14px;min-height:4.5em}
 </style></head><body>
 <div id="join"><h1>コロピン</h1><input id="name" placeholder="名前" maxlength="8"><input id="code" placeholder="合言葉" maxlength="12"><br>
-<select id="type"><option value="white">白：行動4（同じ出目で5）</option><option value="red">赤：行動が増える</option><option value="yellow">黄：落とした相手は−2</option><option value="blue">青：行動を持ち越す</option><option value="green">緑：一度だけ復活</option><option value="small">小：出目が上の相手の行動−2（軽い）</option><option value="wood">小さい木：毎ターン効果を選ぶ</option><option value="black">黒クリア：当たった相手の出目−1</option><option value="plain">黒：スキルなし</option><option value="gold">金：残機1で超重い</option><option value="fancy">オシャレ：落とされると−2</option><option value="d20">20面：振り直し可</option></select><br><button id="go">部屋に入る</button></div>
+<select id="type"><option value="white">白：行動4（同じ出目で5）</option><option value="red">赤：行動が増える</option><option value="yellow">黄：落とした相手は−2</option><option value="blue">青：行動を持ち越す</option><option value="green">緑：一度だけ復活</option><option value="small">小：出目が上の相手の行動−2（軽い）</option><option value="wood">小さい木：毎ターン効果を選ぶ</option><option value="black">黒クリア：当たった相手の出目−1</option><option value="plain">黒：スキルなし</option><option value="gold">金：残機1で超重い</option><option value="fancy">オシャレ：落とされると−2</option><option value="d20">20面：振り直し可</option></select><br><button id="go">部屋に入る</button><p id="myrank"></p></div>
 <div id="game" hidden><div id="info"></div>
-<div id="lobby"><select id="table"><option value="square">四角いテーブル</option><option value="circle">丸いテーブル</option><option value="long">細長いテーブル</option></select><label><input type="checkbox" id="walls">壁あり</label><label><input type="checkbox" id="raid">レイド</label><button id="start">ゲーム開始</button></div>
+<div id="lobby"><select id="table"><option value="square">四角いテーブル</option><option value="circle">丸いテーブル</option><option value="long">細長いテーブル</option></select><label><input type="checkbox" id="walls">壁あり</label><label><input type="checkbox" id="raid">レイド</label><button id="start">準備完了</button><button class="home">最初の画面へ</button></div>
 <canvas id="cv" width="1000" height="1000"></canvas>
 <div id="ctl"><div id="pad"><div id="dot"></div></div><div>赤い点が打つ場所<br><small>上:転がる 下:滑る 左右:スピン<br>台の上を引っ張って離す</small><br><button id="carry">1回持ち越す</button><button id="wa">全員−1</button><button id="wp">自分+1</button><button id="re">振り直し</button></div></div></div>
 <div id="log"></div>
@@ -20,11 +20,11 @@ const $=i=>document.getElementById(i),so=io(),cv=$('cv'),g=cv.getContext('2d'),C
 const A=[-1,-1],B=[1,-1],C=[-1,0],D=[1,0],E=[-1,1],F=[1,1],O=[0,0],PIPS=[[],[O],[B,E],[B,O,E],[A,B,E,F],[A,B,O,E,F],[A,B,C,D,E,F]];
 let S,hx=0,hy=0,drag,skew=0,logs=[];
 const log=m=>{logs=[m,...logs].slice(0,3);$('log').textContent='';logs.forEach(t=>{const d=document.createElement('div');d.textContent=t;$('log').append(d)})};
-$('go').onclick=()=>so.emit('join',{name:$('name').value,code:$('code').value,type:$('type').value});
-$('table').onchange=e=>so.emit('table',e.target.value);$('walls').onchange=e=>so.emit('walls',e.target.checked);$('raid').onchange=e=>so.emit('raid',e.target.checked);$('start').onclick=()=>so.emit('start');$('carry').onclick=()=>so.emit('carry');$('wa').onclick=()=>so.emit('wood','all');$('wp').onclick=()=>so.emit('wood','plus');$('re').onclick=()=>confirm('振り直す？（このターンは動けません）')&&so.emit('reroll');
+$('go').onclick=()=>so.emit('join',{name:$('name').value,code:$('code').value,type:$('type').value,rank:RK.i});
+$('table').onchange=e=>so.emit('table',e.target.value);$('walls').onchange=e=>so.emit('walls',e.target.checked);$('raid').onchange=e=>so.emit('raid',e.target.checked);$('start').onclick=()=>so.emit('ready');$('carry').onclick=()=>so.emit('carry');$('wa').onclick=()=>so.emit('wood','all');$('wp').onclick=()=>so.emit('wood','plus');$('re').onclick=()=>confirm('振り直す？（このターンは動けません）')&&so.emit('reroll');
 so.on('msg',log);so.on('disconnect',()=>log('接続が切れたよ。ページを読み直してね'));
 so.on('state',s=>{S=s;skew=s.now-Date.now();$('join').hidden=true;$('game').hidden=false;$('lobby').hidden=s.phase==='play';$('table').value=s.table;
- $('walls').checked=s.walls;$('raid').checked=s.raid;$('raid').disabled=s.host!==so.id;$('walls').disabled=$('table').disabled=$('start').disabled=s.host!==so.id;const my=s.turn===so.id&&s.phase==='play',me=s.players.find(p=>p.id===so.id);
+ $('walls').checked=s.walls;$('raid').checked=s.raid;$('raid').disabled=s.host!==so.id;$('walls').disabled=$('table').disabled=s.host!==so.id;const my=s.turn===so.id&&s.phase==='play',me=s.players.find(p=>p.id===so.id);
  $('ctl').hidden=s.phase!=='play';$('carry').hidden=!(my&&me.type==='blue'&&s.carried<3&&!s.moving);const first=my&&!s.used&&!s.moving;$('wa').hidden=$('wp').hidden=!(first&&me.type==='wood'&&!me.wood);$('re').hidden=!(first&&me.type==='d20')});
 const my=()=>S&&S.phase==='play'&&S.turn===so.id&&!S.moving;
 const pos=(e,el)=>{const b=el.getBoundingClientRect();return[(e.clientX-b.left)/b.width,(e.clientY-b.top)/b.height]};
@@ -46,7 +46,7 @@ function draw(){requestAnimationFrame(draw);if(!S)return;g.clearRect(0,0,1000,10
  if(drag&&my()){const d=shot(),l=Math.hypot(d.dx,d.dy)||1,n=40+d.pow*140;g.strokeStyle='#d33';g.lineWidth=4+d.pow*6;g.beginPath();g.moveTo(me.x,me.y);g.lineTo(me.x+d.dx/l*n,me.y+d.dy/l*n);g.stroke()}
  const t=S.players.find(p=>p.id===S.turn),sec=Math.max(0,Math.ceil((S.deadline-Date.now()-skew)/1000));
  const head=S.phase==='play'?`${t?t.name:''}の番　あと${S.left}回　${S.moving?'':sec+'秒'}`:`合言葉「${S.code}」 ${S.players.length}/4人`;
- const list=S.players.map(p=>`${p.name} ${'♥'.repeat(p.lives)}${p.face!==p.eff?` ${p.face}→${p.eff}`:''}`).join('　');
+ const list=S.players.map(p=>`${s.phase!=='play'&&p.ready?'✅':''}${p.rank!=null?`[${NAMES[p.rank]}]`:''}${p.name} ${'♥'.repeat(p.lives)}${p.face!==p.eff?` ${p.face}→${p.eff}`:''}`).join('　');
  const txt=head+'\n'+list;if($('info').innerText!==txt)$('info').innerText=txt}
 draw();
 // 拡大の防止（iPhone・iPad向け）
@@ -86,5 +86,30 @@ function anim(){requestAnimationFrame(anim);fx=fx.filter(f=>++f.t<55);
    for(let i=1;i<=8;i++){const end=bolt?f.y*i/8:f.y+120-Math.min(1,f.t/20)*i*15;g.lineTo(f.x+(i===8?0:(i%2?28:-28)),end)}g.stroke()}
   g.restore()}}
 anim();
+</script>
+<script>
+// ランク（この端末のブラウザに保存）と画面まわり
+const NAMES=['I','II','III','IV','V','VI','X'];let RK={i:0,l:0},phase;
+try{const v=JSON.parse(localStorage.getItem('koropin-rank'));if(v&&NAMES[v.i])RK=v}catch(e){}
+try{$('name').value=localStorage.getItem('koropin-name')||''}catch(e){}
+$('name').onchange=()=>{try{localStorage.setItem('koropin-name',$('name').value)}catch(e){}};
+const showRank=()=>$('myrank').textContent=`今のランク：${NAMES[RK.i]}`;showRank();
+function result(win){const old=RK.i;
+ if(win){if(RK.i<6)RK={i:RK.i+1,l:0}}else{RK.l++;if(RK.l>=(RK.i===6?1:2))RK={i:Math.max(0,RK.i-1),l:0}}
+ try{localStorage.setItem('koropin-rank',JSON.stringify(RK))}catch(e){}
+ showRank();so.emit('rank',RK.i);
+ log(RK.i>old?`⬆️ ランクアップ！${NAMES[RK.i]}`:RK.i<old?`⬇️ ランクダウン ${NAMES[RK.i]}`:`ランク ${NAMES[RK.i]}のまま`)}
+const quit=()=>{if(phase==='play'){phase=null;result(false)}};
+addEventListener('pagehide',quit);so.on('disconnect',quit);
+// サイコロ選びは部屋の中で
+$('lobby').prepend($('type'));$('type').onchange=e=>so.emit('type',e.target.value);
+$('game').insertAdjacentHTML('beforeend','<button class="home" id="home2">最初の画面へ</button>');
+document.querySelectorAll('.home').forEach(el=>el.onclick=()=>{if(phase==='play'&&!confirm('対戦中に抜けると負けになるよ。戻る？'))return;quit();location.reload()});
+so.on('state',s=>{const before=phase;phase=s.phase;const me=s.players.find(p=>p.id===so.id);if(!me)return;
+ $('home2').hidden=s.phase!=='play';$('type').value=me.type;$('start').textContent=me.ready?'準備OK ✔（押すと取り消し）':'準備完了';
+ if(before!=='play'||s.phase!=='end')return;
+ const boss=s.players.find(p=>p.type==='boss');
+ if(!boss&&!s.players.some(p=>p.lives>0))return; // 引き分けは変動なし
+ result(boss?boss.lives<=0:me.lives>0)});
 </script>
 </body></html>
