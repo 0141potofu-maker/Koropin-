@@ -32,7 +32,7 @@ function next(r){clearTimeout(r.timer);const a=alive(r);const boss=a.some(o=>o.b
  r.left=Math.max(1,n);r.carried=0;wait(r)}
 function wait(r){clearTimeout(r.timer);r.deadline=Date.now()+30000;if(r.cur.boss){r.timer=setTimeout(()=>bossFlick(r),1400);return send(r)}r.timer=setTimeout(()=>{say(r,'時間切れ、1回パス');spend(r)},30000);send(r)}
 function spend(r){r.left--;r.left>0&&r.cur.lives>0?wait(r):next(r)}
-function flick(r,dx,dy,pow,hx,hy){clearTimeout(r.timer);r.used=true;const p=r.cur,tum=Math.max(0,-hy),sl=Math.max(0,hy),v=1100*pow*(1+.12*tum),len=Math.hypot(dx,dy)||1;
+function flick(r,dx,dy,pow,hx,hy){clearTimeout(r.timer);r.used=true;const p=r.cur,tum=Math.max(0,-hy),sl=Math.max(0,hy),v=1100*pow*(1+.12*tum)*(p.type==='gold'||p.boss?.7:1),len=Math.hypot(dx,dy)||1;
  r.players.forEach(o=>Object.assign(o,{vx:0,vy:0,fell:false,sx:o.x,sy:o.y,hit:false,w:0}));p.w=hx*(12+30*pow);p.vx=dx/len*v;p.vy=dy/len*v;
  r.shot={hx,pow,tum,fr:600*(1+.45*sl-.12*tum),ticks:0};r.sim=setInterval(()=>step(r),1000*DT);send(r)}
 function step(r){const s=r.shot,ds=r.players.filter(o=>o.lives>0&&o.x!=null&&!o.fell);
