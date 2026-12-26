@@ -9,23 +9,23 @@ canvas{width:min(100%,72vh);touch-action:none;display:block;margin:auto}[hidden]
 #ctl{display:flex;gap:12px;justify-content:center;align-items:center}#log{font-size:14px;min-height:4.5em}
 </style></head><body>
 <div id="join"><h1>コロピン</h1><input id="name" placeholder="名前" maxlength="8"><input id="code" placeholder="合言葉" maxlength="12"><br>
-<select id="type"><option value="white">白：行動4（同じ出目で5）</option><option value="red">赤：行動が増える</option><option value="yellow">黄：落とした相手は−2</option><option value="blue">青：行動を持ち越す</option><option value="green">緑：一度だけ復活</option></select><br><button id="go">部屋に入る</button></div>
+<select id="type"><option value="white">白：行動4（同じ出目で5）</option><option value="red">赤：行動が増える</option><option value="yellow">黄：落とした相手は−2</option><option value="blue">青：行動を持ち越す</option><option value="green">緑：一度だけ復活</option><option value="small">小：出目が上の相手の行動−2（軽い）</option><option value="wood">小さい木：毎ターン効果を選ぶ</option><option value="black">黒クリア：当たった相手の出目−1</option><option value="plain">黒：スキルなし</option><option value="gold">金：残機1で超重い</option><option value="fancy">オシャレ：落とされると−2</option><option value="d20">20面：振り直し可</option></select><br><button id="go">部屋に入る</button></div>
 <div id="game" hidden><div id="info"></div>
 <div id="lobby"><select id="table"><option value="square">四角いテーブル</option><option value="circle">丸いテーブル</option><option value="long">細長いテーブル</option></select><button id="start">ゲーム開始</button></div>
-<canvas id="cv" width="800" height="800"></canvas>
-<div id="ctl"><div id="pad"><div id="dot"></div></div><div>赤い点が打つ場所<br><small>上:転がる 下:滑る 左右:スピン<br>台の上を引っ張って離す</small><br><button id="carry">1回持ち越す</button></div></div></div>
+<canvas id="cv" width="1000" height="1000"></canvas>
+<div id="ctl"><div id="pad"><div id="dot"></div></div><div>赤い点が打つ場所<br><small>上:転がる 下:滑る 左右:スピン<br>台の上を引っ張って離す</small><br><button id="carry">1回持ち越す</button><button id="wa">全員−1</button><button id="wp">自分+1</button><button id="re">振り直し</button></div></div></div>
 <div id="log"></div>
 <script src="/socket.io/socket.io.js"></script><script>
-const $=i=>document.getElementById(i),so=io(),cv=$('cv'),g=cv.getContext('2d'),COL={white:'#f4f4f4',red:'#e5484d',yellow:'#f5c518',blue:'#3b82f6',green:'#30a46c'};
+const $=i=>document.getElementById(i),so=io(),cv=$('cv'),g=cv.getContext('2d'),COL={white:'#f4f4f4',red:'#e5484d',yellow:'#f5c518',blue:'#3b82f6',green:'#30a46c',small:'#a78bfa',wood:'#a0622d',black:'#3a3a48cc',plain:'#111',gold:'#d4a017',fancy:'#ff7ab8',d20:'#0e9aa7'};
 const A=[-1,-1],B=[1,-1],C=[-1,0],D=[1,0],E=[-1,1],F=[1,1],O=[0,0],PIPS=[[],[O],[B,E],[B,O,E],[A,B,E,F],[A,B,O,E,F],[A,B,C,D,E,F]];
 let S,hx=0,hy=0,drag,skew=0,logs=[];
 const log=m=>{logs=[m,...logs].slice(0,3);$('log').textContent='';logs.forEach(t=>{const d=document.createElement('div');d.textContent=t;$('log').append(d)})};
 $('go').onclick=()=>so.emit('join',{name:$('name').value,code:$('code').value,type:$('type').value});
-$('table').onchange=e=>so.emit('table',e.target.value);$('start').onclick=()=>so.emit('start');$('carry').onclick=()=>so.emit('carry');
+$('table').onchange=e=>so.emit('table',e.target.value);$('start').onclick=()=>so.emit('start');$('carry').onclick=()=>so.emit('carry');$('wa').onclick=()=>so.emit('wood','all');$('wp').onclick=()=>so.emit('wood','plus');$('re').onclick=()=>confirm('振り直す？（このターンは動けません）')&&so.emit('reroll');
 so.on('msg',log);so.on('disconnect',()=>log('接続が切れたよ。ページを読み直してね'));
 so.on('state',s=>{S=s;skew=s.now-Date.now();$('join').hidden=true;$('game').hidden=false;$('lobby').hidden=s.phase==='play';$('table').value=s.table;
  $('table').disabled=$('start').disabled=s.host!==so.id;const my=s.turn===so.id&&s.phase==='play',me=s.players.find(p=>p.id===so.id);
- $('ctl').hidden=s.phase!=='play';$('carry').hidden=!(my&&me.type==='blue'&&s.carried<3&&!s.moving)});
+ $('ctl').hidden=s.phase!=='play';$('carry').hidden=!(my&&me.type==='blue'&&s.carried<3&&!s.moving);const first=my&&!s.used&&!s.moving;$('wa').hidden=$('wp').hidden=!(first&&me.type==='wood'&&!me.wood);$('re').hidden=!(first&&me.type==='d20')});
 const my=()=>S&&S.phase==='play'&&S.turn===so.id&&!S.moving;
 const pos=(e,el)=>{const b=el.getBoundingClientRect();return[(e.clientX-b.left)/b.width,(e.clientY-b.top)/b.height]};
 function aim(e){const[x,y]=pos(e,$('pad')),c=v=>Math.max(-1,Math.min(1,v*2-1));hx=c(x);hy=c(y);$('dot').style.left=(hx+1)*50+'%';$('dot').style.top=(hy+1)*50+'%'}
@@ -34,19 +34,19 @@ cv.onpointerdown=e=>{if(!my())return;cv.setPointerCapture(e.pointerId);const p=p
 cv.onpointermove=e=>{if(drag)drag.b=pos(e,cv)};cv.onpointercancel=()=>drag=null;
 const shot=()=>{const dx=(drag.a[0]-drag.b[0])*800,dy=(drag.a[1]-drag.b[1])*800;return{dx,dy,pow:Math.min(1,Math.hypot(dx,dy)/290),hx,hy}};
 cv.onpointerup=()=>{if(drag&&my()){const d=shot();if(d.pow>.05)so.emit('flick',d)}drag=null};
-function draw(){requestAnimationFrame(draw);if(!S)return;g.clearRect(0,0,800,800);g.fillStyle='#d9a866';g.beginPath();
- if(S.table==='circle')g.arc(400,400,375,0,7);else if(S.table==='long')g.rect(165,10,470,780);else g.rect(55,55,690,690);g.fill();
+function draw(){requestAnimationFrame(draw);if(!S)return;g.clearRect(0,0,1000,1000);g.fillStyle='#d9a866';g.beginPath();
+ if(S.table==='circle')g.arc(500,500,485,0,7);else if(S.table==='long')g.rect(200,10,600,980);else g.rect(45,45,910,910);g.fill();
  g.textAlign='center';g.textBaseline='middle';
  for(const p of S.players){if(p.x==null||p.lives<=0)continue;g.fillStyle=COL[p.type];g.strokeStyle=p.id===S.turn?'#fff':'#333';g.lineWidth=p.id===S.turn?6:2;
-  g.save();g.translate(p.x,p.y);g.rotate(p.a||0);g.beginPath();g.roundRect?g.roundRect(-25,-25,50,50,11):g.rect(-25,-25,50,50);g.fill();g.stroke();
+  g.save();g.translate(p.x,p.y);g.rotate(p.a||0);g.scale(p.r/26,p.r/26);g.beginPath();g.roundRect?g.roundRect(-25,-25,50,50,11):g.rect(-25,-25,50,50);g.fill();g.stroke();
   const f=p.rolling?1+Math.floor(Date.now()/70)%6:p.face;g.fillStyle=p.type==='white'||p.type==='yellow'?'#222':'#fff';
-  for(const[x,y]of PIPS[f]){g.beginPath();g.arc(x*13,y*13,f===1?8:5,0,7);if(f===1&&p.type==='white')g.fillStyle='#d33';g.fill()}
-  g.restore();g.fillStyle='#111';g.font='bold 22px sans-serif';g.fillText(p.name,p.x,p.y-38)}
+  if(p.type==='d20'){g.font='bold 26px sans-serif';g.fillText(p.face,0,0)}else for(const[x,y]of PIPS[f]){g.beginPath();g.arc(x*13,y*13,f===1?8:5,0,7);if(f===1&&p.type==='white')g.fillStyle='#d33';g.fill()}
+  g.restore();g.fillStyle='#111';g.font='bold 28px sans-serif';g.fillText(p.name,p.x,p.y-38)}
  const me=S.players.find(p=>p.id===so.id);
  if(drag&&my()){const d=shot(),l=Math.hypot(d.dx,d.dy)||1,n=40+d.pow*140;g.strokeStyle='#d33';g.lineWidth=4+d.pow*6;g.beginPath();g.moveTo(me.x,me.y);g.lineTo(me.x+d.dx/l*n,me.y+d.dy/l*n);g.stroke()}
  const t=S.players.find(p=>p.id===S.turn),sec=Math.max(0,Math.ceil((S.deadline-Date.now()-skew)/1000));
  const head=S.phase==='play'?`${t?t.name:''}の番　あと${S.left}回　${S.moving?'':sec+'秒'}`:`合言葉「${S.code}」 ${S.players.length}/4人`;
- const list=S.players.map(p=>`${p.name} ${'♥'.repeat(p.lives)}${p.cursed?` ${p.face}→${p.eff}`:''}`).join('　');
+ const list=S.players.map(p=>`${p.name} ${'♥'.repeat(p.lives)}${p.face!==p.eff?` ${p.face}→${p.eff}`:''}`).join('　');
  const txt=head+'\n'+list;if($('info').innerText!==txt)$('info').innerText=txt}
 draw();
 // 拡大の防止（iPhone・iPad向け）
