@@ -3,19 +3,19 @@ const srv=http.createServer((q,s)=>{if(q.url.split('?')[0]!=='/'){s.writeHead(40
 const io=new Server(srv),rooms={},R=26,DT=1/60,TYPES=['white','red','yellow','blue','green','small','wood','black','plain','gold','fancy','d20','rubber','ice','bomb'];
 const MASS={small:.45,wood:.6,gold:4,boss:5},SIZE={small:18,wood:21,boss:75},ROLL={boss:.2,wood:1.6,black:1.6,gold:.35,d20:2};
 const roll=p=>1+Math.floor(Math.random()*(p.type==='d20'?20:6)),mult=p=>p.type==='d20'?4:1;
-const onTable=(t,x,y)=>t==='circle'?Math.hypot(x-500,y-500)<=485:t==='long'?Math.abs(x-500)<=300&&Math.abs(y-500)<=490:Math.abs(x-500)<=455&&Math.abs(y-500)<=455;
+const onTable=(t,x,y)=>t==='circle'?Math.hypot(x-650,y-650)<=640:t==='long'?Math.abs(x-650)<=400&&Math.abs(y-650)<=640:Math.abs(x-650)<=600&&Math.abs(y-650)<=600;
 const eff=(r,p)=>Math.max(1,p.face-mult(p)*((p.cursed?2:0)+alive(r).filter(o=>o.hex===p.id).length+alive(r).filter(o=>o.wood==='all').length)+(p.wood==='plus'?1:0));
 const alive=r=>r.players.filter(p=>p.lives>0);
 const send=r=>io.to(r.code).emit('state',{code:r.code,table:r.table,raid:!!r.raid,bossType:r.bossType||'wood',walls:!!r.walls,obs:r.obs||[],phase:r.phase,host:r.host,turn:r.cur&&r.cur.id,left:r.left,moving:!!r.sim,used:r.used,deadline:r.deadline,now:Date.now(),carried:r.carried,
  players:r.players.map(p=>({id:p.id,gomu:p.gomu,boom:p.boom,iced:p.iced,ready:p.ready,rank:p.rank,name:p.name,type:p.type,face:p.face,eff:eff(r,p),r:SIZE[p.type]||26,wood:p.wood,cursed:p.cursed,lives:p.lives,x:p.x,y:p.y,a:p.a,rolling:!!r.sim&&p===r.cur&&r.shot.tum*r.shot.pow>.2&&Math.hypot(p.vx,p.vy)>60,revived:p.revived}))});
 const say=(r,m)=>io.to(r.code).emit('msg',m);
-function makeWalls(r){r.obs=[];if(!r.walls)return;for(let i=0;i<500&&r.obs.length<4;i++){const h=Math.random()<.5,w=h?150:36,ht=h?36:150,cx=80+Math.random()*840,cy=80+Math.random()*840;
+function makeWalls(r){r.obs=[];if(!r.walls)return;for(let i=0;i<500&&r.obs.length<4;i++){const h=Math.random()<.5,w=h?150:36,ht=h?36:150,cx=80+Math.random()*1140,cy=80+Math.random()*1140;
  const fits=[-1,1].every(a=>[-1,1].every(b=>onTable(r.table,cx+a*(w/2+55),cy+b*(ht/2+55))));
- if(fits&&Math.hypot(cx-500,cy-500)>230&&r.obs.every(o=>Math.hypot(o.x+o.w/2-cx,o.y+o.h/2-cy)>220))r.obs.push({x:cx-w/2,y:cy-ht/2,w,h:ht})}}
+ if(fits&&Math.hypot(cx-650,cy-650)>230&&r.obs.every(o=>Math.hypot(o.x+o.w/2-cx,o.y+o.h/2-cy)>220))r.obs.push({x:cx-w/2,y:cy-ht/2,w,h:ht})}}
 function bounce(r,o){const rad=SIZE[o.type]||R;for(const w of r.obs){const near=()=>[Math.max(w.x,Math.min(w.x+w.w,o.x)),Math.max(w.y,Math.min(w.y+w.h,o.y))];
  let[cx,cy]=near(),d=Math.hypot(o.x-cx,o.y-cy);if(!d){o.x-=o.vx*DT;o.y-=o.vy*DT;[cx,cy]=near();d=Math.hypot(o.x-cx,o.y-cy)}
  if(!d||d>=rad)continue;const nx=(o.x-cx)/d,ny=(o.y-cy)/d,vn=o.vx*nx+o.vy*ny;o.x=cx+nx*rad;o.y=cy+ny*rad;if(vn<0){const e=o.type==='rubber'||o.gomu?2.2:1.8;o.vx-=e*vn*nx;o.vy-=e*vn*ny;o.w+=(o.vx*ny-o.vy*nx)*.01}}}
-function place(r,p){for(let i=0;i<200;i++){const a=Math.random()*6.28,d=p.boss?0:r.inRaid?130+Math.random()*90:30+Math.random()*90;p.x=500+Math.cos(a)*d;p.y=500+Math.sin(a)*d;p.a=Math.random()*6.28;p.w=0;if(alive(r).every(o=>o===p||o.x==null||Math.hypot(o.x-p.x,o.y-p.y)>(SIZE[o.type]||R)+(SIZE[p.type]||R)+14))return}}
+function place(r,p){for(let i=0;i<200;i++){const a=Math.random()*6.28,d=p.boss?0:r.inRaid?130+Math.random()*90:30+Math.random()*90;p.x=650+Math.cos(a)*d;p.y=650+Math.sin(a)*d;p.a=Math.random()*6.28;p.w=0;if(alive(r).every(o=>o===p||o.x==null||Math.hypot(o.x-p.x,o.y-p.y)>(SIZE[o.type]||R)+(SIZE[p.type]||R)+14))return}}
 function bossFlick(r){const b=r.cur,t=alive(r).filter(o=>!o.boss&&o.x!=null).sort((a,c)=>Math.hypot(a.x-b.x,a.y-b.y)-Math.hypot(c.x-b.x,c.y-b.y))[0];
  if(!t)return next(r);const d=Math.hypot(t.x-b.x,t.y-b.y),a=Math.atan2(t.y-b.y,t.x-b.x)+(Math.random()-.5)*.2;
  flick(r,Math.cos(a),Math.sin(a),Math.min(1,b.gomu?Math.sqrt(2040*(d+Math.random()*100))/770:Math.sqrt(1200*(d+Math.random()*120))/1100),0,0)}
@@ -59,7 +59,7 @@ function finish(r){clearInterval(r.sim);r.sim=null;const p=r.cur,s=r.shot;let se
   if(self&&o!==p){if(o.fell){o.x=o.sx;o.y=o.sy;say(r,`${o.name} は復活（同時落ち）`)}}
   else if(o.fell){
    if(o.type==='yellow'&&o!==p&&!p.cursed){p.cursed=true;say(r,`⚡ ${p.name} の出目がずっと−2`)}
-   if(o.type==='green'&&!o.revived){o.revived=true;const q=onTable(r.table,o.sx,o.sy);o.x=q?o.sx:500;o.y=q?o.sy:500;say(r,`🌿 ${o.name} が復活！`)}
+   if(o.type==='green'&&!o.revived){o.revived=true;const q=onTable(r.table,o.sx,o.sy);o.x=q?o.sx:650;o.y=q?o.sy:650;say(r,`🌿 ${o.name} が復活！`)}
    else{o.lives=Math.max(0,o.lives-(o.type==='fancy'&&o!==p?2:1));say(r,`💥 ${o.name} が落下（残り${o.lives}）`);o.x=null;if(r.inRaid&&!o.boss&&!p.fell){const bs=r.players.find(q=>q.boss);if(!bs.gomu){bs.stored=(bs.stored||0)+1;say(r,`📦 ${o.name} を収納！ボス木の重さが${5+bs.stored*1.5}に増えた`)}}}}
   const chance=(o===p?.08+.8*s.tum*s.pow:o.hit?.25:0)*(ROLL[o.type]||1)*(r.boom&&o===p?0:1);if(o.gomu&&o===p&&!r.boom){o.face=roll(o);say(r,`🎲 ${o.name} の出目が${o.face}に`);continue}if(Math.random()<chance){o.face=roll(o);say(r,`🎲 ${o.name} の出目が${o.face}に`)}}
  if(r.boom){r.boom=false;return next(r)}const ko=r.players.some(o=>o!==p&&o.fell);if(!self&&ko)say(r,`🎯 落としたので ${p.name} のターン終了`);if(self||ko)endTurn(r);else spend(r)}
